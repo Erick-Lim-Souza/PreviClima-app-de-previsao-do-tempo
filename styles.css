@@ -1018,3 +1018,47 @@ body[data-theme="light"] .alert-care {
 .alert-care strong {
     font-weight: 600;
 }
+
+/* =========================================
+   BOTÃO DISPENSAR ALERTA (X)
+   ========================================= */
+.alert {
+    transition: opacity 0.25s ease, transform 0.25s ease;
+}
+
+.alert.dismissing {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+    pointer-events: none;
+}
+
+.alert-dismiss {
+    background: transparent;
+    border: none;
+    color: inherit;
+    opacity: 0.7;
+    cursor: pointer;
+    width: 28px;
+    height: 28px;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    transition: background 0.2s ease, opacity 0.2s ease;
+}
+
+.alert-dismiss:hover {
+    opacity: 1;
+    background: rgba(255, 255, 255, 0.14);
+}
+
+body[data-theme="light"] .alert-dismiss:hover {
+    background: rgba(15, 23, 42, 0.08);
+}
+
+.alert-dismiss svg {
+    width: 16px;
+    height: 16px;
+    margin-top: 0;
+}
