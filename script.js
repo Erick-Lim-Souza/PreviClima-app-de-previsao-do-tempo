@@ -28,7 +28,14 @@ class WeatherApp {
         this.updateTime();
         this.updateSearchHistory();
         this.checkOnlineStatus();
+        this.renderIcons();
         setInterval(() => this.updateTime(), 60000);
+    }
+
+    renderIcons() {
+        if (window.lucide) {
+            window.lucide.createIcons();
+        }
     }
 
     syncPreferenceControls() {
@@ -38,7 +45,6 @@ class WeatherApp {
     }
 
     setupEventListeners() {
-        // Busca de cidades
         const cityInput = document.getElementById('cityInput');
         cityInput.addEventListener('input', (e) => this.handleSearchInput(e));
         cityInput.addEventListener('keypress', (e) => {
@@ -47,14 +53,12 @@ class WeatherApp {
             }
         });
 
-        // Configurações
         document.getElementById('settingsBtn').addEventListener('click', () => this.toggleSettings());
         document.getElementById('themeToggle').addEventListener('change', (e) => this.toggleTheme(e));
         document.getElementById('unitToggle').addEventListener('change', (e) => this.toggleUnit(e));
         document.getElementById('rainAlertsToggle').addEventListener('change', (e) => this.updateAlertPreference('rain', e.target.checked));
         document.getElementById('heatAlertsToggle').addEventListener('change', (e) => this.updateAlertPreference('heat', e.target.checked));
 
-        // Abas
         document.querySelectorAll('.tab').forEach(tab => {
             tab.addEventListener('click', (e) => {
                 document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
@@ -63,7 +67,6 @@ class WeatherApp {
             });
         });
 
-        // Redimensionamento do gráfico SVG
         window.addEventListener('resize', () => {
             const activeTab = document.querySelector('.tab.active')?.dataset.tab;
             if (activeTab && activeTab !== '14dias') {
@@ -71,11 +74,9 @@ class WeatherApp {
             }
         });
 
-        // Detecção de conexão
         window.addEventListener('online', () => this.handleOnlineStatus(true));
         window.addEventListener('offline', () => this.handleOnlineStatus(false));
 
-        // Fechar sugestões ao clicar fora
         document.addEventListener('click', (e) => {
             if (!e.target.closest('.search-container')) {
                 this.hideSuggestions();
@@ -87,12 +88,8 @@ class WeatherApp {
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
                 navigator.serviceWorker.register('/sw.js')
-                    .then((registration) => {
-                        console.log('SW registered: ', registration);
-                    })
-                    .catch((registrationError) => {
-                        console.log('SW registration failed: ', registrationError);
-                    });
+                    .then((registration) => console.log('SW registered: ', registration))
+                    .catch((err) => console.log('SW registration failed: ', err));
             });
         }
 
@@ -102,37 +99,25 @@ class WeatherApp {
             this.showInstallButton();
         });
 
-        document.getElementById('installBtn').addEventListener('click', () => {
-            this.installPWA();
-        });
+        document.getElementById('installBtn').addEventListener('click', () => this.installPWA());
 
         window.addEventListener('appinstalled', () => {
             this.hideInstallButton();
-            console.log('PWA foi instalado');
         });
     }
 
     showInstallButton() {
-        const installBtn = document.getElementById('installBtn');
-        installBtn.style.display = 'inline-flex';
+        document.getElementById('installBtn').style.display = 'inline-flex';
     }
 
     hideInstallButton() {
-        const installBtn = document.getElementById('installBtn');
-        installBtn.style.display = 'none';
+        document.getElementById('installBtn').style.display = 'none';
     }
 
     async installPWA() {
         if (this.deferredPrompt) {
             this.deferredPrompt.prompt();
-            const { outcome } = await this.deferredPrompt.userChoice;
-
-            if (outcome === 'accepted') {
-                console.log('Usuário aceitou a instalação');
-            } else {
-                console.log('Usuário recusou a instalação');
-            }
-
+            await this.deferredPrompt.userChoice;
             this.deferredPrompt = null;
             this.hideInstallButton();
         }
@@ -239,14 +224,9 @@ class WeatherApp {
                     this.loadWeatherData();
                 },
                 () => {
-                    console.warn('Usuário negou acesso à localização ou ocorreu um erro.');
                     this.loadWeatherData();
                 },
-                {
-                    enableHighAccuracy: true,
-                    timeout: 10000,
-                    maximumAge: 60000
-                }
+                { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
             );
         } else {
             this.loadWeatherData();
@@ -259,7 +239,6 @@ class WeatherApp {
             const data = await response.json();
             return data.city || data.locality || 'Localização desconhecida';
         } catch (error) {
-            console.warn('Erro no reverse geocoding:', error);
             return 'Localização atual';
         }
     }
@@ -278,7 +257,7 @@ class WeatherApp {
         }
 
         try {
-            const url = `https://api.open-meteo.com/v1/forecast?latitude=${this.currentLocation.latitude}&longitude=${this.currentLocation.longitude}&hourly=temperature_2m,precipitation_probability,weather_code,relative_humidity_2m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&current_weather=true&timezone=auto&forecast_days=14`;
+            const url = `https://api.open-meteo.com/v1/forecast?latitude=${this.currentLocation.latitude}&longitude=${this.currentLocation.longitude}&current=temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m&hourly=temperature_2m,precipitation_probability,weather_code,relative_humidity_2m,wind_speed_10m,uv_index&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max&timezone=auto&forecast_days=14`;
 
             const response = await fetch(url);
             if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
@@ -298,14 +277,14 @@ class WeatherApp {
     }
 
     processWeatherData(data) {
-        if (!data || !data.current_weather) {
+        if (!data || !data.current) {
             this.showError('Dados meteorológicos inválidos recebidos.');
             return;
         }
 
-        const currentWeather = data.current_weather;
-        this.updateCurrentWeather(currentWeather, data.hourly);
-        this.processHourlyData(data.hourly, currentWeather);
+        this.applyWeatherBackground(data.current.weather_code, data.current.is_day);
+        this.updateCurrentWeather(data.current, data.hourly, data.daily);
+        this.processHourlyData(data.hourly);
         this.processDailyData(data.daily);
         this.processExtendedForecast(data.daily);
 
@@ -313,36 +292,77 @@ class WeatherApp {
         this.updateChart(activeTab);
         this.updateAlerts(data.daily);
         document.getElementById('locationName').textContent = this.currentLocation.city;
+        this.renderIcons();
     }
 
-    updateCurrentWeather(currentWeather, hourly) {
-        let temp = currentWeather.temperature;
-        if (this.userPreferences.unit === 'fahrenheit') {
-            temp = (temp * 9 / 5) + 32;
+    applyWeatherBackground(weatherCode, isDay) {
+        const code = Number(weatherCode);
+        const day = Number(isDay) === 1;
+        let weatherTheme = day ? 'clear-day' : 'clear-night';
+
+        if (code === 0 || code === 1) {
+            weatherTheme = day ? 'clear-day' : 'clear-night';
+        } else if (code === 2 || code === 3) {
+            weatherTheme = day ? 'cloudy-day' : 'cloudy-night';
+        } else if (code === 45 || code === 48) {
+            weatherTheme = 'fog';
+        } else if ([51, 53, 55, 56, 57, 61, 63, 65, 66, 67, 80, 81, 82].includes(code)) {
+            weatherTheme = day ? 'rain-day' : 'rain-night';
+        } else if ([71, 73, 75, 77, 85, 86].includes(code)) {
+            weatherTheme = 'snow';
+        } else if ([95, 96, 99].includes(code)) {
+            weatherTheme = 'storm';
         }
 
-        document.getElementById('currentTemp').textContent = `${Math.round(temp)}°`;
-        document.getElementById('currentIcon').textContent = this.getWeatherEmoji(currentWeather.weathercode);
-        document.getElementById('condition').textContent = this.getConditionText(currentWeather.weathercode);
-        document.getElementById('windSpeed').textContent = `${Math.round(currentWeather.windspeed)} km/h`;
+        document.body.setAttribute('data-weather', weatherTheme);
+    }
 
-        if (hourly && hourly.precipitation_probability && hourly.precipitation_probability.length > 0) {
-            document.getElementById('rainChance').textContent = `${hourly.precipitation_probability[0]}%`;
-        }
+    formatTemp(celsius) {
+        const value = this.userPreferences.unit === 'fahrenheit' ? (celsius * 9 / 5) + 32 : celsius;
+        return Math.round(value);
+    }
 
-        if (hourly && hourly.relative_humidity_2m && hourly.relative_humidity_2m.length > 0) {
-            document.getElementById('humidity').textContent = `${hourly.relative_humidity_2m[0]}%`;
+    getUvLabel(uv) {
+        if (uv < 3) return 'Baixo';
+        if (uv < 6) return 'Moderado';
+        if (uv < 8) return 'Alto';
+        if (uv < 11) return 'Muito alto';
+        return 'Extremo';
+    }
+
+    updateCurrentWeather(current, hourly, daily) {
+        const currentHour = new Date().getHours();
+        const iconName = this.getWeatherIconName(current.weather_code, current.is_day);
+
+        document.getElementById('currentTemp').textContent = `${this.formatTemp(current.temperature_2m)}°`;
+        document.getElementById('feelsLike').textContent = `Sensação ${this.formatTemp(current.apparent_temperature)}°`;
+        document.getElementById('currentIcon').innerHTML = `<i data-lucide="${iconName}"></i>`;
+        document.getElementById('condition').textContent = this.getConditionText(current.weather_code);
+        document.getElementById('windSpeed').textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+        document.getElementById('humidity').textContent = `${Math.round(current.relative_humidity_2m)}%`;
+
+        const rainProb = hourly?.precipitation_probability?.[currentHour] ?? hourly?.precipitation_probability?.[0] ?? 0;
+        document.getElementById('rainChance').textContent = `${rainProb}%`;
+
+        const uvValue = hourly?.uv_index?.[currentHour] ?? daily?.uv_index_max?.[0];
+        if (uvValue !== undefined && uvValue !== null) {
+            const roundedUv = Math.round(uvValue);
+            document.getElementById('uvIndex').textContent = `${roundedUv} (${this.getUvLabel(uvValue)})`;
         } else {
-            document.getElementById('humidity').textContent = '--%';
+            document.getElementById('uvIndex').textContent = '--';
         }
+
+        const sunrise = daily?.sunrise?.[0]?.split('T')[1] || '--:--';
+        const sunset = daily?.sunset?.[0]?.split('T')[1] || '--:--';
+        document.getElementById('sunriseTime').textContent = sunrise;
+        document.getElementById('sunsetTime').textContent = sunset;
     }
 
-    processHourlyData(hourly, currentWeather) {
+    processHourlyData(hourly) {
         this.hourlyData = [];
         if (!hourly || !hourly.time) return;
 
-        const now = new Date();
-        const currentHour = now.getHours();
+        const currentHour = new Date().getHours();
 
         for (let i = 0; i < 8; i++) {
             const hourIndex = currentHour + i;
@@ -350,8 +370,8 @@ class WeatherApp {
                 this.hourlyData.push({
                     time: (currentHour + i) % 24,
                     temp: hourly.temperature_2m[hourIndex],
-                    rain: hourly.precipitation_probability[hourIndex],
-                    wind: currentWeather?.windspeed || 0
+                    rain: hourly.precipitation_probability[hourIndex] || 0,
+                    wind: hourly.wind_speed_10m?.[hourIndex] || 0
                 });
             }
         }
@@ -368,19 +388,11 @@ class WeatherApp {
             const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[dateObj.getDay()];
             const dateFormatted = `${String(dateObj.getDate()).padStart(2, '0')}/${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
 
-            let high = daily.temperature_2m_max[i];
-            let low = daily.temperature_2m_min[i];
-
-            if (this.userPreferences.unit === 'fahrenheit') {
-                high = (high * 9 / 5) + 32;
-                low = (low * 9 / 5) + 32;
-            }
-
             this.forecastData.push({
                 day: `${dayName} (${dateFormatted})`,
-                icon: this.getWeatherEmoji(daily.weather_code[i]),
-                high: Math.round(high),
-                low: Math.round(low)
+                icon: this.getWeatherIconName(daily.weather_code[i], 1),
+                high: this.formatTemp(daily.temperature_2m_max[i]),
+                low: this.formatTemp(daily.temperature_2m_min[i])
             });
         }
 
@@ -398,19 +410,11 @@ class WeatherApp {
             const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[dateObj.getDay()];
             const dateFormatted = `${String(dateObj.getDate()).padStart(2, '0')}/${String(dateObj.getMonth() + 1).padStart(2, '0')}`;
 
-            let high = dailyData.temperature_2m_max[i];
-            let low = dailyData.temperature_2m_min[i];
-
-            if (this.userPreferences.unit === 'fahrenheit') {
-                high = (high * 9 / 5) + 32;
-                low = (low * 9 / 5) + 32;
-            }
-
             this.extendedForecastData.push({
                 day: `${dayName} (${dateFormatted})`,
-                icon: this.getWeatherEmoji(dailyData.weather_code[i]),
-                high: Math.round(high),
-                low: Math.round(low),
+                icon: this.getWeatherIconName(dailyData.weather_code[i], 1),
+                high: this.formatTemp(dailyData.temperature_2m_max[i]),
+                low: this.formatTemp(dailyData.temperature_2m_min[i]),
                 rain: dailyData.precipitation_probability_max[i] || 0
             });
         }
@@ -497,7 +501,6 @@ class WeatherApp {
 
         const ns = 'http://www.w3.org/2000/svg';
 
-        // Gradiente sob a curva
         const defs = document.createElementNS(ns, 'defs');
         const gradient = document.createElementNS(ns, 'linearGradient');
         gradient.setAttribute('id', 'chartAreaGradient');
@@ -521,7 +524,6 @@ class WeatherApp {
         defs.appendChild(gradient);
         svg.appendChild(defs);
 
-        // Curva suave (Bézier cúbica)
         let linePath = `M ${points[0].x} ${points[0].y}`;
         for (let i = 0; i < points.length - 1; i++) {
             const p0 = points[i];
@@ -530,14 +532,12 @@ class WeatherApp {
             linePath += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
         }
 
-        // Área preenchida
         const areaPath = `${linePath} L ${points[points.length - 1].x} ${height} L ${points[0].x} ${height} Z`;
         const area = document.createElementNS(ns, 'path');
         area.setAttribute('d', areaPath);
         area.setAttribute('fill', 'url(#chartAreaGradient)');
         svg.appendChild(area);
 
-        // Linha principal
         const path = document.createElementNS(ns, 'path');
         path.setAttribute('d', linePath);
         path.setAttribute('stroke', strokeColor);
@@ -546,7 +546,6 @@ class WeatherApp {
         path.setAttribute('fill', 'none');
         svg.appendChild(path);
 
-        // Pontos e rótulos de valor
         points.forEach(p => {
             const circle = document.createElementNS(ns, 'circle');
             circle.setAttribute('cx', p.x);
@@ -568,7 +567,6 @@ class WeatherApp {
             svg.appendChild(text);
         });
 
-        // Rótulos de horário
         labels.forEach(label => {
             const div = document.createElement('div');
             div.textContent = label;
@@ -590,45 +588,54 @@ class WeatherApp {
             item.className = 'extended-item';
             item.innerHTML = `
                 <div class="day">${day.day}</div>
-                <div class="forecast-icon">${day.icon}</div>
+                <div class="forecast-icon"><i data-lucide="${day.icon}"></i></div>
                 <div class="temps">
                     <span class="temp-high">${day.high}°</span>
                     <span class="temp-low">${day.low}°</span>
                 </div>
-                <div class="rain-prob">💧 ${day.rain}%</div>
+                <div class="rain-prob">
+                    <i data-lucide="droplets"></i>
+                    <span>${day.rain}%</span>
+                </div>
             `;
             container.appendChild(item);
         });
+
+        this.renderIcons();
     }
 
     createMockExtendedForecast(container) {
         const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-        const icons = ['☀️', '🌤️', '⛅', '☁️', '🌧️', '⛈️', '🌦️'];
+        const icons = ['sun', 'cloud-sun', 'cloud', 'cloud-drizzle', 'cloud-rain', 'cloud-lightning'];
 
         for (let i = 0; i < 14; i++) {
-            const today = new Date();
-            const futureDate = new Date(today);
-            futureDate.setDate(today.getDate() + i);
+            const futureDate = new Date();
+            futureDate.setDate(futureDate.getDate() + i);
             const dateFormatted = `${String(futureDate.getDate()).padStart(2, '0')}/${String(futureDate.getMonth() + 1).padStart(2, '0')}`;
             const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[futureDate.getDay()];
 
-            const high = 20 + Math.floor(Math.random() * 15);
-            const low = high - 5 - Math.floor(Math.random() * 5);
-            const rain = Math.floor(Math.random() * 30);
+            const high = 24 + Math.floor(Math.random() * 10);
+            const low = high - 6 - Math.floor(Math.random() * 4);
+            const rain = Math.floor(Math.random() * 40);
 
             const item = document.createElement('div');
             item.className = 'extended-item';
             item.innerHTML = `
                 <div class="day">${dayName} (${dateFormatted})</div>
-                <div class="forecast-icon">${icons[i % icons.length]}</div>
+                <div class="forecast-icon"><i data-lucide="${icons[i % icons.length]}"></i></div>
                 <div class="temps">
                     <span class="temp-high">${high}°</span>
                     <span class="temp-low">${low}°</span>
                 </div>
-                <div class="rain-prob">💧 ${rain}%</div>
+                <div class="rain-prob">
+                    <i data-lucide="droplets"></i>
+                    <span>${rain}%</span>
+                </div>
             `;
             container.appendChild(item);
         }
+
+        this.renderIcons();
     }
 
     updateForecast() {
@@ -645,7 +652,7 @@ class WeatherApp {
             forecastItem.className = 'forecast-item';
             forecastItem.innerHTML = `
                 <div class="day">${day.day}</div>
-                <div class="forecast-icon">${day.icon}</div>
+                <div class="forecast-icon"><i data-lucide="${day.icon}"></i></div>
                 <div class="temps">
                     <span class="temp-high">${day.high}°</span>
                     <span class="temp-low">${day.low}°</span>
@@ -653,27 +660,28 @@ class WeatherApp {
             `;
             forecastGrid.appendChild(forecastItem);
         });
+
+        this.renderIcons();
     }
 
     createMockForecast(container) {
         const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-        const icons = ['☀️', '🌤️', '⛅', '☁️', '🌧️', '⛈️', '🌦️'];
+        const icons = ['sun', 'cloud-sun', 'cloud', 'cloud-drizzle', 'cloud-rain', 'cloud-lightning', 'sun'];
 
         for (let i = 0; i < 7; i++) {
-            const today = new Date();
-            const futureDate = new Date(today);
-            futureDate.setDate(today.getDate() + i);
+            const futureDate = new Date();
+            futureDate.setDate(futureDate.getDate() + i);
             const dateFormatted = `${String(futureDate.getDate()).padStart(2, '0')}/${String(futureDate.getMonth() + 1).padStart(2, '0')}`;
             const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[futureDate.getDay()];
 
-            const high = 20 + Math.floor(Math.random() * 15);
-            const low = high - 5 - Math.floor(Math.random() * 5);
+            const high = 24 + Math.floor(Math.random() * 10);
+            const low = high - 6 - Math.floor(Math.random() * 4);
 
             const forecastItem = document.createElement('div');
             forecastItem.className = 'forecast-item';
             forecastItem.innerHTML = `
                 <div class="day">${dayName} (${dateFormatted})</div>
-                <div class="forecast-icon">${icons[i]}</div>
+                <div class="forecast-icon"><i data-lucide="${icons[i]}"></i></div>
                 <div class="temps">
                     <span class="temp-high">${high}°</span>
                     <span class="temp-low">${low}°</span>
@@ -681,6 +689,8 @@ class WeatherApp {
             `;
             container.appendChild(forecastItem);
         }
+
+        this.renderIcons();
     }
 
     updateAlerts(dailyData) {
@@ -692,44 +702,44 @@ class WeatherApp {
         const alerts = [];
 
         if (this.userPreferences.rainAlerts) {
-            const precipitation = dailyData.precipitation_probability_max || [];
-            const maxPrecipitation = Math.max(...precipitation);
+            const maxPrecipitation = Math.max(...(dailyData.precipitation_probability_max || [0]));
 
             if (maxPrecipitation > 70) {
                 alerts.push({
                     title: 'Alerta de Chuva Forte',
                     description: `Probabilidade de chuva de ${maxPrecipitation}% nos próximos dias. Prepare-se para possíveis alagamentos.`,
-                    type: 'high'
+                    type: 'high',
+                    icon: 'cloud-lightning'
                 });
             } else if (maxPrecipitation > 40) {
                 alerts.push({
                     title: 'Possibilidade de Chuva',
                     description: `Chuva moderada esperada (${maxPrecipitation}%). Leve um guarda-chuva ao sair.`,
-                    type: 'warning'
+                    type: 'warning',
+                    icon: 'cloud-rain'
                 });
             }
         }
 
         if (this.userPreferences.heatAlerts) {
-            const tempsMax = dailyData.temperature_2m_max || [];
-            const maxTemp = Math.max(...tempsMax);
-
+            const maxTemp = Math.max(...(dailyData.temperature_2m_max || [0]));
             if (maxTemp > 35) {
                 alerts.push({
                     title: 'Alerta de Calor',
                     description: `Temperatura máxima prevista: ${Math.round(maxTemp)}°C. Mantenha-se hidratado e evite exposição prolongada ao sol.`,
-                    type: 'warning'
+                    type: 'warning',
+                    icon: 'thermometer-sun'
                 });
             }
         }
 
-        const tempsMin = dailyData.temperature_2m_min || [];
-        const minTemp = Math.min(...tempsMin);
+        const minTemp = Math.min(...(dailyData.temperature_2m_min || [20]));
         if (minTemp < 10) {
             alerts.push({
                 title: 'Alerta de Frio',
                 description: `Temperatura mínima prevista: ${Math.round(minTemp)}°C. Vista-se adequadamente para o frio.`,
-                type: 'warning'
+                type: 'warning',
+                icon: 'thermometer-snowflake'
             });
         }
 
@@ -737,24 +747,31 @@ class WeatherApp {
             const alertElement = document.createElement('div');
             alertElement.className = `alert ${alert.type === 'warning' ? 'warning' : ''}`;
             alertElement.innerHTML = `
-                <div class="alert-title">${alert.title}</div>
-                <div class="alert-description">${alert.description}</div>
+                <i data-lucide="${alert.icon}"></i>
+                <div>
+                    <div class="alert-title">${alert.title}</div>
+                    <div class="alert-description">${alert.description}</div>
+                </div>
             `;
             alertsContainer.appendChild(alertElement);
         });
+
+        this.renderIcons();
     }
 
-    getWeatherEmoji(weatherCode) {
-        const emojis = {
-            '0': '☀️', '1': '🌤️', '2': '⛅', '3': '☁️',
-            '45': '🌫️', '48': '🌫️', '51': '🌦️', '53': '🌦️',
-            '55': '🌦️', '56': '🌧️', '57': '🌧️', '61': '🌧️',
-            '63': '🌧️', '65': '🌧️', '66': '🌧️', '67': '🌧️',
-            '71': '🌨️', '73': '🌨️', '75': '🌨️', '77': '🌨️',
-            '80': '🌦️', '81': '🌦️', '82': '🌦️', '85': '🌨️',
-            '86': '🌨️', '95': '⛈️', '96': '⛈️', '99': '⛈️'
-        };
-        return emojis[weatherCode.toString()] || '☀️';
+    getWeatherIconName(weatherCode, isDay = 1) {
+        const code = Number(weatherCode);
+        const day = Number(isDay) === 1;
+
+        if (code === 0) return day ? 'sun' : 'moon';
+        if (code === 1 || code === 2) return day ? 'cloud-sun' : 'cloud-moon';
+        if (code === 3) return 'cloud';
+        if (code === 45 || code === 48) return 'cloud-fog';
+        if ([51, 53, 55, 56, 57].includes(code)) return 'cloud-drizzle';
+        if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return 'cloud-rain';
+        if ([71, 73, 75, 77, 85, 86].includes(code)) return 'cloud-snow';
+        if ([95, 96, 99].includes(code)) return 'cloud-lightning';
+        return day ? 'sun' : 'moon';
     }
 
     getConditionText(weatherCode) {
@@ -773,22 +790,19 @@ class WeatherApp {
     }
 
     getCachedData(key) {
-        const cached = localStorage.getItem(`weather_${key}`);
+        const cached = localStorage.getItem(`weather_v2_${key}`);
         if (!cached) return null;
 
         const { data, timestamp } = JSON.parse(cached);
-        const now = Date.now();
-        const isExpired = now - timestamp > 15 * 60 * 1000;
-
+        const isExpired = Date.now() - timestamp > 15 * 60 * 1000;
         return isExpired ? null : data;
     }
 
     setCachedData(key, data) {
-        const cacheItem = {
+        localStorage.setItem(`weather_v2_${key}`, JSON.stringify({
             data,
             timestamp: Date.now()
-        };
-        localStorage.setItem(`weather_${key}`, JSON.stringify(cacheItem));
+        }));
     }
 
     loadPreferences() {
@@ -826,10 +840,15 @@ class WeatherApp {
 
     updateWeatherDisplay() {
         if (this.currentWeatherData) {
-            this.updateCurrentWeather(this.currentWeatherData.current_weather, this.currentWeatherData.hourly);
+            this.updateCurrentWeather(
+                this.currentWeatherData.current,
+                this.currentWeatherData.hourly,
+                this.currentWeatherData.daily
+            );
             this.processDailyData(this.currentWeatherData.daily);
             this.processExtendedForecast(this.currentWeatherData.daily);
             this.updateChart(document.querySelector('.tab.active').dataset.tab);
+            this.renderIcons();
         }
     }
 
@@ -922,9 +941,10 @@ class WeatherApp {
 
     showError(message, type = 'error') {
         const errorDiv = document.getElementById('error');
-        errorDiv.textContent = message;
+        errorDiv.innerHTML = `<i data-lucide="alert-triangle"></i><span>${message}</span>`;
         errorDiv.style.display = 'flex';
         errorDiv.className = type === 'warning' ? 'error warning' : 'error';
+        this.renderIcons();
 
         setTimeout(() => {
             errorDiv.style.display = 'none';
