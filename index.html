@@ -90,34 +90,43 @@
                     </label>
                 </div>
                 <div class="setting-item">
-                    <span>Alertas de Chuva</span>
+                    <span>Alertas de Chuva e Alagamento</span>
                     <label class="switch">
                         <input type="checkbox" id="rainAlertsToggle" checked>
                         <span class="slider"></span>
                     </label>
                 </div>
                 <div class="setting-item">
-                    <span>Alertas de Calor</span>
+                    <span>Alertas de Calor e Hidratação</span>
                     <label class="switch">
                         <input type="checkbox" id="heatAlertsToggle" checked>
                         <span class="slider"></span>
                     </label>
                 </div>
                 <div class="setting-item">
-            <span>Alertas de Saúde e Clima (UV, Ar Seco, Mudanças)</span>
-                        <label class="switch">
+                    <span>Alertas de Saúde (UV, Ar Seco, Vento)</span>
+                    <label class="switch">
                         <input type="checkbox" id="careAlertsToggle" checked>
                         <span class="slider"></span>
                     </label>
-               </div>
-                        <div class="setting-item">
-                        <span>Notificações no Navegador</span>
-                        <label class="switch">
+                </div>
+                <div class="setting-item">
+                    <span>Notificações no Celular / PC</span>
+                    <label class="switch">
                         <input type="checkbox" id="browserNotificationsToggle">
                         <span class="slider"></span>
                     </label>
-               </div>
+                </div>
             </div>
+
+            <div class="settings-actions">
+                <button type="button" class="test-notif-btn" id="testNotificationBtn">
+                    <i data-lucide="bell-ring"></i>
+                    <span>Testar Notificação</span>
+                </button>
+                <span id="pushStatusText" class="push-status-text"></span>
+            </div>
+
             <div class="history-section">
                 <h4>Histórico de Cidades</h4>
                 <div class="history-list" id="historyList"></div>
@@ -195,9 +204,6 @@
                     </div>
                 </div>
             </section>
-
-            <!-- Alertas -->
-            <div id="alertsContainer"></div>
 
             <!-- Navegação em Abas -->
             <nav class="tabs" role="tablist">
