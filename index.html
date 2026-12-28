@@ -6,48 +6,69 @@
     <title>Clima - Previsão do Tempo</title>
     
     <!-- Meta tags PWA -->
-    <meta name="theme-color" content="#2c3e50">
+    <meta name="theme-color" content="#0f172a">
     <meta name="description" content="Aplicativo de previsão do tempo com dados em tempo real">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="apple-mobile-web-app-title" content="Clima">
     
-    <!-- Favicon para diversos dispositivos -->
+    <!-- Favicon -->
     <link rel="icon" type="image/png" sizes="16x16" href="icons/icon-16x16.png">
     <link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32x32.png">
     <link rel="icon" type="image/png" sizes="64x64" href="icons/icon-64x64.png">
     <link rel="icon" type="image/png" sizes="128x128" href="icons/icon-128x128.png">
     <link rel="icon" type="image/png" sizes="256x256" href="icons/icon-256x256.png">
-    
-    <!-- Apple Touch Icon -->
     <link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180x180.png">
     
     <!-- Windows Tile -->
     <meta name="msapplication-TileImage" content="icons/icon-144x144.png">
-    <meta name="msapplication-TileColor" content="#2c3e50">
+    <meta name="msapplication-TileColor" content="#0f172a">
     
     <!-- Manifest PWA -->
     <link rel="manifest" href="manifest.json">
 
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
     <!-- Custom CSS -->
     <link rel="stylesheet" href="styles.css">
-        
 </head>
 <body>
-    <div class="weather-container">
-        <div class="controls">
+    <main class="weather-container">
+        <!-- Barra Superior -->
+        <header class="controls">
             <div class="search-container">
-                <input type="text" class="search-input" placeholder="Digite o nome da cidade..." id="cityInput">
+                <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input type="text" class="search-input" placeholder="Buscar cidade..." id="cityInput" autocomplete="off">
                 <div class="search-suggestions" id="searchSuggestions" style="display: none;"></div>
             </div>
-            <div style="display: flex; align-items: center; gap: 10px;">
-                <button class="settings-btn" id="settingsBtn" aria-label="Configurações">⚙️</button>
-                <button class="install-btn" id="installBtn" aria-label="Instalar App">📱 Instalar App</button>
-            </div>
-        </div>
 
+            <div class="action-buttons">
+                <button class="settings-btn" id="settingsBtn" aria-label="Configurações" title="Configurações">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                    </svg>
+                </button>
+                <button class="install-btn" id="installBtn" aria-label="Instalar App">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                        <polyline points="7 10 12 15 17 10"></polyline>
+                        <line x1="12" y1="15" x2="12" y2="3"></line>
+                    </svg>
+                    <span>Instalar</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- Banners de Status -->
         <div id="offlineIndicator" class="offline-indicator" style="display: none;">
-            ⚠️ Modo offline - Dados podem não estar atualizados
+            <span>⚠️ Modo offline — Os dados exibidos podem estar desatualizados</span>
         </div>
 
         <div id="loading" class="loading" style="display: none;">
@@ -57,90 +78,112 @@
 
         <div id="error" class="error" style="display: none;"></div>
 
-        <div id="settingsPanel" class="settings-panel" style="display: none;">
-            <h3>Configurações</h3>
-            <div class="setting-item">
-                <span>Modo Claro</span>
-                <label class="switch">
-                    <input type="checkbox" id="themeToggle">
-                    <span class="slider"></span>
-                </label>
+        <!-- Painel de Configurações -->
+        <section id="settingsPanel" class="settings-panel glass-card" style="display: none;">
+            <div class="settings-header">
+                <h3>Configurações</h3>
             </div>
-            <div class="setting-item">
-                <span>Unidade Fahrenheit</span>
-                <label class="switch">
-                    <input type="checkbox" id="unitToggle">
-                    <span class="slider"></span>
-                </label>
+            <div class="settings-grid">
+                <div class="setting-item">
+                    <span>Modo Claro</span>
+                    <label class="switch">
+                        <input type="checkbox" id="themeToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <span>Unidade Fahrenheit (°F)</span>
+                    <label class="switch">
+                        <input type="checkbox" id="unitToggle">
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <span>Alertas de Chuva</span>
+                    <label class="switch">
+                        <input type="checkbox" id="rainAlertsToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
+                <div class="setting-item">
+                    <span>Alertas de Calor</span>
+                    <label class="switch">
+                        <input type="checkbox" id="heatAlertsToggle" checked>
+                        <span class="slider"></span>
+                    </label>
+                </div>
             </div>
-            <div class="setting-item">
-                <span>Alertas de Chuva</span>
-                <label class="switch">
-                    <input type="checkbox" id="rainAlertsToggle" checked>
-                    <span class="slider"></span>
-                </label>
-            </div>
-            <div class="setting-item">
-                <span>Alertas de Calor</span>
-                <label class="switch">
-                    <input type="checkbox" id="heatAlertsToggle" checked>
-                    <span class="slider"></span>
-                </label>
-            </div>
-            <div>
+            <div class="history-section">
                 <h4>Histórico de Cidades</h4>
                 <div class="history-list" id="historyList"></div>
             </div>
-        </div>
+        </section>
 
+        <!-- Conteúdo Principal -->
         <div id="weatherContent">
-            <div class="header">
+            <!-- Hero Card: Clima Atual -->
+            <section class="header glass-card">
                 <div class="current-weather">
                     <div class="weather-icon" id="currentIcon">☁️</div>
-                    <div>
+                    <div class="temp-block">
                         <div class="temperature" id="currentTemp">--°</div>
-                        <div class="weather-details">
-                            <div>Chuva: <span id="rainChance">--%</span></div>
-                            <div>Umidade: <span id="humidity">--%</span></div>
-                            <div>Vento: <span id="windSpeed">-- km/h</span></div>
-                        </div>
+                        <div id="condition" class="condition-badge">--</div>
                     </div>
                 </div>
+
                 <div class="location-time">
                     <h2 id="locationName">Clima</h2>
-                    <div id="currentTime">--</div>
-                    <div id="condition">--</div>
+                    <div id="currentTime" class="current-time">--</div>
                 </div>
-            </div>
 
-            <div class="tabs">
-                <div class="tab active" data-tab="temperatura">Temperatura</div>
-                <div class="tab" data-tab="chuva">Chuva</div>
-                <div class="tab" data-tab="vento">Vento</div>
-                <div class="tab" data-tab="14dias">14 Dias</div>
-            </div>
+                <div class="weather-details">
+                    <div class="detail-pill">
+                        <span class="detail-label">Chuva</span>
+                        <strong id="rainChance">--%</strong>
+                    </div>
+                    <div class="detail-pill">
+                        <span class="detail-label">Umidade</span>
+                        <strong id="humidity">--%</strong>
+                    </div>
+                    <div class="detail-pill">
+                        <span class="detail-label">Vento</span>
+                        <strong id="windSpeed">-- km/h</strong>
+                    </div>
+                </div>
+            </section>
 
-            <div class="hourly-chart" id="hourlyChart">
+            <!-- Alertas (se houver) -->
+            <div id="alertsContainer"></div>
+
+            <!-- Navegação em Abas (Segmented Control) -->
+            <nav class="tabs" role="tablist">
+                <div class="tab active" data-tab="temperatura" role="tab">Temperatura</div>
+                <div class="tab" data-tab="chuva" role="tab">Chuva</div>
+                <div class="tab" data-tab="vento" role="tab">Vento</div>
+                <div class="tab" data-tab="14dias" role="tab">14 Dias</div>
+            </nav>
+
+            <!-- Gráfico Horário -->
+            <section class="hourly-chart glass-card" id="hourlyChart">
                 <div class="chart-container">
-                    <svg width="100%" height="80" id="temperatureChart"></svg>
+                    <svg width="100%" height="110" id="temperatureChart"></svg>
                 </div>
                 <div class="time-labels" id="timeLabels"></div>
-            </div>
+            </section>
 
-            <div id="extendedForecast" class="extended-forecast" style="display: none;"></div>
+            <!-- Previsão Estendida (14 dias) -->
+            <section id="extendedForecast" class="extended-forecast glass-card" style="display: none;"></section>
 
-            <div class="forecast-grid" id="forecastGrid"></div>
-
-            <div id="alertsContainer"></div>
+            <!-- Grade de Previsão -->
+            <section class="forecast-grid" id="forecastGrid"></section>
         </div>
-    </div>
+    </main>
 
     <footer>
-        ⚡ Powered by Open-Meteo & BigDataCloud APIs ⚡
+        <span>Powered by <strong>Open-Meteo</strong> &amp; <strong>BigDataCloud</strong></span>
     </footer>
 
     <!-- Custom JS -->
     <script src="script.js"></script>
-
 </body>
 </html>
