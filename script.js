@@ -1,3 +1,7 @@
+// Configurações de Web Push (preencha quando conectar ao seu backend)
+const VAPID_PUBLIC_KEY = ''; // Ex.: 'BEl62iUYgUivxIkv69yViEuiBIa-Ib9-SkvMeAtA3LFgDzkrxZJjSgSnfckjBJuBkr3qBUYIHBQFLXYp5Nksh8U'
+const PUSH_SUBSCRIBE_ENDPOINT = ''; // Ex.: 'https://seu-backend.com/api/push/subscribe'
+
 class WeatherApp {
     constructor() {
         this.currentLocation = {
@@ -71,16 +75,9 @@ class WeatherApp {
         document.getElementById('unitToggle').addEventListener('change', (e) => this.toggleUnit(e));
         document.getElementById('rainAlertsToggle').addEventListener('change', (e) => this.updateAlertPreference('rain', e.target.checked));
         document.getElementById('heatAlertsToggle').addEventListener('change', (e) => this.updateAlertPreference('heat', e.target.checked));
-
-        const careToggle = document.getElementById('careAlertsToggle');
-        if (careToggle) {
-            careToggle.addEventListener('change', (e) => this.updateAlertPreference('care', e.target.checked));
-        }
-
-        const notifToggle = document.getElementById('browserNotificationsToggle');
-        if (notifToggle) {
-            notifToggle.addEventListener('change', (e) => this.toggleBrowserNotifications(e));
-        }
+        document.getElementById('careAlertsToggle').addEventListener('change', (e) => this.updateAlertPreference('care', e.target.checked));
+        document.getElementById('browserNotificationsToggle').addEventListener('change', (e) => this.toggleBrowserNotifications(e));
+        document.getElementById('testNotificationBtn').addEventListener('click', () => this.testNotification());
 
         document.querySelectorAll('.tab').forEach(tab => {
             tab.addEventListener('click', (e) => {
@@ -110,9 +107,9 @@ class WeatherApp {
     setupPWA() {
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js')
-                    .then((registration) => console.log('SW registered: ', registration))
-                    .catch((err) => console.log('SW registration failed: ', err));
+                navigator.serviceWorker.register('./sw.js')
+                    .then((registration) => console.log('SW registrado:', registration.scope))
+                    .catch((err) => console.warn('Falha ao registrar SW:', err));
             });
         }
 
@@ -146,6 +143,14 @@ class WeatherApp {
         }
     }
 
+    // =========================================
+    // NOTIFICAÇÕES NATIVAS & WEB PUSH (VAPID)
+    // =========================================
+    setPushStatus(message) {
+        const el = document.getElementById('pushStatusText');
+        if (el) el.textContent = message;
+    }
+
     async toggleBrowserNotifications(e) {
         if (!('Notification' in window)) {
             e.target.checked = false;
@@ -158,10 +163,11 @@ class WeatherApp {
             if (permission === 'granted') {
                 this.userPreferences.browserNotifications = true;
                 this.savePreferences();
-                new Notification('Clima - Alertas Ativados', {
-                    body: 'Você receberá avisos automáticos sobre mudanças climáticas e cuidados.',
-                    icon: 'icons/icon-128x128.png'
-                });
+                await this.subscribeToWebPush();
+                await this.showNativeNotification(
+                    'Clima — Alertas Ativados',
+                    'Você receberá avisos de chuva, sol forte, hidratação e mudanças de tempo.'
+                );
             } else {
                 e.target.checked = false;
                 this.userPreferences.browserNotifications = false;
@@ -171,9 +177,117 @@ class WeatherApp {
         } else {
             this.userPreferences.browserNotifications = false;
             this.savePreferences();
+            await this.unsubscribeFromWebPush();
+            this.setPushStatus('Notificações desativadas.');
         }
     }
 
+    async testNotification() {
+        if (!('Notification' in window)) {
+            this.showError('Seu navegador não suporta notificações.', 'warning');
+            return;
+        }
+
+        if (Notification.permission !== 'granted') {
+            const permission = await Notification.requestPermission();
+            if (permission !== 'granted') {
+                this.showError('Permita as notificações no navegador para testar.', 'warning');
+                return;
+            }
+            this.userPreferences.browserNotifications = true;
+            this.savePreferences();
+            this.syncPreferenceControls();
+        }
+
+        await this.showNativeNotification(
+            `🔔 Teste de Alerta — ${this.currentLocation.city}`,
+            'Notificações funcionando! Você receberá avisos de hidratação, protetor solar, chuva e alagamentos.'
+        );
+        this.setPushStatus('Notificação de teste enviada!');
+    }
+
+    async showNativeNotification(title, body, tag = 'clima-alert') {
+        const options = {
+            body,
+            icon: 'icons/icon-192x192.png',
+            badge: 'icons/icon-64x64.png',
+            tag,
+            vibrate: [200, 100, 200],
+            requireInteraction: false
+        };
+
+        try {
+            if ('serviceWorker' in navigator) {
+                const registration = await navigator.serviceWorker.ready;
+                await registration.showNotification(title, options);
+            } else {
+                new Notification(title, options);
+            }
+        } catch (err) {
+            console.warn('Erro ao exibir notificação:', err);
+        }
+    }
+
+    async subscribeToWebPush() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        if (!VAPID_PUBLIC_KEY) {
+            this.setPushStatus('Alertas locais ativos (configure VAPID para receber com o app fechado).');
+            return;
+        }
+
+        try {
+            const registration = await navigator.serviceWorker.ready;
+            let subscription = await registration.pushManager.getSubscription();
+
+            if (!subscription) {
+                subscription = await registration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: this.urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+                });
+            }
+
+            if (PUSH_SUBSCRIBE_ENDPOINT) {
+                await fetch(PUSH_SUBSCRIBE_ENDPOINT, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        subscription,
+                        location: this.currentLocation,
+                        preferences: this.userPreferences
+                    })
+                });
+            }
+
+            this.setPushStatus('Web Push ativo (alertas chegam mesmo com o app fechado).');
+        } catch (err) {
+            console.warn('Erro ao assinar Web Push:', err);
+            this.setPushStatus('Alertas locais ativos.');
+        }
+    }
+
+    async unsubscribeFromWebPush() {
+        if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
+        try {
+            const registration = await navigator.serviceWorker.ready;
+            const subscription = await registration.pushManager.getSubscription();
+            if (subscription) {
+                await subscription.unsubscribe();
+            }
+        } catch (err) {
+            console.warn('Erro ao cancelar Web Push:', err);
+        }
+    }
+
+    urlBase64ToUint8Array(base64String) {
+        const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+        const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+        const rawData = window.atob(base64);
+        return Uint8Array.from([...rawData].map(char => char.charCodeAt(0)));
+    }
+
+    // =========================================
+    // BUSCA & GEOLOCALIZAÇÃO
+    // =========================================
     async handleSearchInput(e) {
         const query = e.target.value.trim();
         if (query.length < 2) {
@@ -191,7 +305,6 @@ class WeatherApp {
                 this.hideSuggestions();
             }
         } catch (error) {
-            console.warn('Erro ao buscar sugestões:', error);
             this.hideSuggestions();
         }
     }
@@ -274,9 +387,7 @@ class WeatherApp {
 
                     this.loadWeatherData();
                 },
-                () => {
-                    this.loadWeatherData();
-                },
+                () => this.loadWeatherData(),
                 { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
             );
         } else {
@@ -294,6 +405,9 @@ class WeatherApp {
         }
     }
 
+    // =========================================
+    // DADOS METEOROLÓGICOS
+    // =========================================
     async loadWeatherData() {
         this.showLoading('Carregando dados meteorológicos...');
 
@@ -397,16 +511,13 @@ class WeatherApp {
 
         const uvValue = hourly?.uv_index?.[currentHour] ?? daily?.uv_index_max?.[0];
         if (uvValue !== undefined && uvValue !== null) {
-            const roundedUv = Math.round(uvValue);
-            document.getElementById('uvIndex').textContent = `${roundedUv} (${this.getUvLabel(uvValue)})`;
+            document.getElementById('uvIndex').textContent = `${Math.round(uvValue)} (${this.getUvLabel(uvValue)})`;
         } else {
             document.getElementById('uvIndex').textContent = '--';
         }
 
-        const sunrise = daily?.sunrise?.[0]?.split('T')[1] || '--:--';
-        const sunset = daily?.sunset?.[0]?.split('T')[1] || '--:--';
-        document.getElementById('sunriseTime').textContent = sunrise;
-        document.getElementById('sunsetTime').textContent = sunset;
+        document.getElementById('sunriseTime').textContent = daily?.sunrise?.[0]?.split('T')[1] || '--:--';
+        document.getElementById('sunsetTime').textContent = daily?.sunset?.[0]?.split('T')[1] || '--:--';
     }
 
     processHourlyData(hourly) {
@@ -471,6 +582,9 @@ class WeatherApp {
         }
     }
 
+    // =========================================
+    // GRÁFICO SVG & PREVISÕES
+    // =========================================
     updateChart(type) {
         if (type === '14dias') {
             document.getElementById('hourlyChart').style.display = 'none';
@@ -629,11 +743,6 @@ class WeatherApp {
         const container = document.getElementById('extendedForecast');
         container.innerHTML = '';
 
-        if (!this.extendedForecastData.length) {
-            this.createMockExtendedForecast(container);
-            return;
-        }
-
         this.extendedForecastData.forEach(day => {
             const item = document.createElement('div');
             item.className = 'extended-item';
@@ -655,48 +764,9 @@ class WeatherApp {
         this.renderIcons();
     }
 
-    createMockExtendedForecast(container) {
-        const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-        const icons = ['sun', 'cloud-sun', 'cloud', 'cloud-drizzle', 'cloud-rain', 'cloud-lightning'];
-
-        for (let i = 0; i < 14; i++) {
-            const futureDate = new Date();
-            futureDate.setDate(futureDate.getDate() + i);
-            const dateFormatted = `${String(futureDate.getDate()).padStart(2, '0')}/${String(futureDate.getMonth() + 1).padStart(2, '0')}`;
-            const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[futureDate.getDay()];
-
-            const high = 24 + Math.floor(Math.random() * 10);
-            const low = high - 6 - Math.floor(Math.random() * 4);
-            const rain = Math.floor(Math.random() * 40);
-
-            const item = document.createElement('div');
-            item.className = 'extended-item';
-            item.innerHTML = `
-                <div class="day">${dayName} (${dateFormatted})</div>
-                <div class="forecast-icon"><i data-lucide="${icons[i % icons.length]}"></i></div>
-                <div class="temps">
-                    <span class="temp-high">${high}°</span>
-                    <span class="temp-low">${low}°</span>
-                </div>
-                <div class="rain-prob">
-                    <i data-lucide="droplets"></i>
-                    <span>${rain}%</span>
-                </div>
-            `;
-            container.appendChild(item);
-        }
-
-        this.renderIcons();
-    }
-
     updateForecast() {
         const forecastGrid = document.getElementById('forecastGrid');
         forecastGrid.innerHTML = '';
-
-        if (!this.forecastData.length) {
-            this.createMockForecast(forecastGrid);
-            return;
-        }
 
         this.forecastData.forEach(day => {
             const forecastItem = document.createElement('div');
@@ -715,39 +785,10 @@ class WeatherApp {
         this.renderIcons();
     }
 
-    createMockForecast(container) {
-        const dayNames = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
-        const icons = ['sun', 'cloud-sun', 'cloud', 'cloud-drizzle', 'cloud-rain', 'cloud-lightning', 'sun'];
-
-        for (let i = 0; i < 7; i++) {
-            const futureDate = new Date();
-            futureDate.setDate(futureDate.getDate() + i);
-            const dateFormatted = `${String(futureDate.getDate()).padStart(2, '0')}/${String(futureDate.getMonth() + 1).padStart(2, '0')}`;
-            const dayName = i === 0 ? 'Hoje' : i === 1 ? 'Amanhã' : dayNames[futureDate.getDay()];
-
-            const high = 24 + Math.floor(Math.random() * 10);
-            const low = high - 6 - Math.floor(Math.random() * 4);
-
-            const forecastItem = document.createElement('div');
-            forecastItem.className = 'forecast-item';
-            forecastItem.innerHTML = `
-                <div class="day">${dayName} (${dateFormatted})</div>
-                <div class="forecast-icon"><i data-lucide="${icons[i]}"></i></div>
-                <div class="temps">
-                    <span class="temp-high">${high}°</span>
-                    <span class="temp-low">${low}°</span>
-                </div>
-            `;
-            container.appendChild(forecastItem);
-        }
-
-        this.renderIcons();
-    }
-
+    // =========================================
+    // MOTOR DE ALERTAS NATIVOS (SEM POLUIR A TELA)
+    // =========================================
     updateAlerts(current, hourly, daily) {
-        const alertsContainer = document.getElementById('alertsContainer');
-        alertsContainer.innerHTML = '';
-
         if (!current || !daily) return;
 
         const alerts = [];
@@ -762,7 +803,6 @@ class WeatherApp {
         const currentUv = hourly?.uv_index?.[currentHour] ?? daily.uv_index_max?.[0] ?? 0;
 
         const todayMax = daily.temperature_2m_max?.[0];
-        const todayMin = daily.temperature_2m_min?.[0];
         const tomorrowMax = daily.temperature_2m_max?.[1];
         const todayRainProb = daily.precipitation_probability_max?.[0] || 0;
         const todayRainMm = daily.precipitation_sum?.[0] || 0;
@@ -771,25 +811,19 @@ class WeatherApp {
         const isHeavyRainNow = [65, 67, 82].includes(weatherCode);
         const isRainingNow = [51, 53, 55, 61, 63, 80, 81].includes(weatherCode);
 
-        // 1. Tempestade de Chuva / Vento e Risco de Alagamentos
+        // 1. Tempestade e Risco de Alagamentos
         if (this.userPreferences.rainAlerts) {
             if (isStormNow || isHeavyRainNow || todayRainMm >= 30) {
                 alerts.push({
-                    title: 'Alerta de Tempestade e Risco de Alagamentos',
-                    description: isStormNow
-                        ? 'Tempestade ativa na região com risco de ventos fortes e pontos de alagamento.'
-                        : `Volume elevado de chuva previsto hoje (${Math.round(todayRainMm)} mm / ${todayRainProb}% de chance).`,
-                    care: 'Cuidado com alagamentos: não atravesse ruas ou avenidas alagadas. Evite áreas abertas, não se abrigue sob árvores e proteja-se de tempestades de chuva e vento.',
-                    type: 'high',
-                    icon: 'cloud-lightning'
+                    id: 'storm-flood',
+                    title: `⛈️ Tempestade e Alagamentos — ${this.currentLocation.city}`,
+                    body: 'Cuidado com alagamentos: não atravesse ruas alagadas e evite áreas abertas ou árvores.'
                 });
             } else if (isRainingNow || todayRainProb >= 40) {
                 alerts.push({
-                    title: 'Tempo Chuvoso — Leve Guarda-Chuva',
-                    description: `Probabilidade de chuva de ${todayRainProb}% hoje${todayRainMm > 0 ? ` (${todayRainMm.toFixed(1)} mm)` : ''}.`,
-                    care: 'Carregue um guarda-chuva ou capa ao sair, redobre a atenção no trânsito e fique atento a possíveis acúmulos de água em vias baixas.',
-                    type: 'warning',
-                    icon: 'umbrella'
+                    id: 'rain',
+                    title: `☔ Leve Guarda-Chuva — ${this.currentLocation.city}`,
+                    body: `Chance de chuva de ${todayRainProb}% hoje. Carregue guarda-chuva e atenção a acúmulos de água.`
                 });
             }
         }
@@ -797,131 +831,66 @@ class WeatherApp {
         // 2. Tempestade de Vento / Ventos Fortes
         if (this.userPreferences.careAlerts && windSpeed >= 35) {
             alerts.push({
-                title: windSpeed >= 50 ? 'Alerta de Tempestade de Vento' : 'Cuidado com Ventos Fortes',
-                description: `Rajadas de vento atingindo ${Math.round(windSpeed)} km/h.`,
-                care: 'Feche portas e janelas, recolha objetos soltos em varandas e evite estacionar ou caminhar perto de árvores, placas e postes.',
-                type: windSpeed >= 50 ? 'high' : 'warning',
-                icon: 'wind'
+                id: 'wind',
+                title: `💨 Ventos Fortes (${Math.round(windSpeed)} km/h)`,
+                body: 'Feche janelas, recolha objetos soltos e evite estacionar ou andar perto de árvores e postes.'
             });
         }
 
-        // 3. Sol Forte, Protetor Solar, Guarda-Sol e Horário de Pico
+        // 3. Sol Forte, Protetor Solar e Guarda-Sol
         if (this.userPreferences.careAlerts && isDay && (currentUv >= 6 || (todayMax >= 32 && [0, 1, 2].includes(weatherCode)))) {
-            const isExtremeSun = currentUv >= 8 || todayMax >= 35;
             alerts.push({
-                title: isExtremeSun ? 'Sol Muito Forte — Evite Sair Agora' : 'Sol Forte e Radiação UV Alta',
-                description: `Índice UV em ${Math.round(currentUv)}${isPeakSunTime ? ' no horário de pico solar (10h às 16h)' : ''}.`,
-                care: 'Passe protetor solar (reaplique a cada 2h), evite sair entre 10h e 16h por conta do sol forte e, se precisar caminhar na rua, carregue um guarda-sol, boné e óculos escuros.',
-                type: isExtremeSun ? 'high' : 'warning',
-                icon: 'sun-medium'
+                id: 'sun-uv',
+                title: currentUv >= 8 ? '☀️ Sol Muito Forte — Evite Sair Agora' : '☀️ Sol Forte e UV Alto',
+                body: `UV ${Math.round(currentUv)}${isPeakSunTime ? ' (horário de pico 10h–16h)' : ''}. Passe protetor solar e carregue guarda-sol ou boné.`
             });
         }
 
-        // 4. Calor e Ar Seco — Hidratação (Beba Água)
-        if (this.userPreferences.heatAlerts || this.userPreferences.careAlerts) {
-            if (feelsLike >= 32 || todayMax >= 33 || humidity <= 30) {
-                const isCritical = feelsLike >= 36 || humidity <= 20;
-                const motivo = humidity <= 30
-                    ? `Ar seco (${Math.round(humidity)}% de umidade) e máxima de ${this.formatTemp(todayMax)}°.`
-                    : `Calor intenso com sensação térmica de ${this.formatTemp(feelsLike)}°.`;
-
-                alerts.push({
-                    title: isCritical ? 'Alerta de Calor / Ar Seco — Hidrate-se' : 'Lembrete de Hidratação',
-                    description: motivo,
-                    care: 'Beba bastante água ao longo do dia para se hidratar (mesmo sem sede), prefira roupas leves e evite esforço físico intenso nos horários mais quentes.',
-                    type: isCritical ? 'high' : 'warning',
-                    icon: 'droplets'
-                });
-            }
+        // 4. Calor / Ar Seco — Hidratação
+        if ((this.userPreferences.heatAlerts || this.userPreferences.careAlerts) &&
+            (feelsLike >= 32 || todayMax >= 33 || humidity <= 30)) {
+            alerts.push({
+                id: 'hydration',
+                title: humidity <= 30 ? `💧 Ar Seco (${Math.round(humidity)}%) — Beba Água` : `🌡️ Calor Intenso (${this.formatTemp(feelsLike)}°) — Hidrate-se`,
+                body: 'Beba bastante água ao longo do dia mesmo sem sede e evite esforço físico no calor.'
+            });
         }
 
-        // 5. Mudança Brusca de Temperatura (Hoje -> Amanhã)
+        // 5. Mudança Brusca de Temperatura
         if (this.userPreferences.careAlerts && todayMax !== undefined && tomorrowMax !== undefined) {
-            const diffTomorrow = tomorrowMax - todayMax;
-            if (diffTomorrow <= -5) {
+            const diff = tomorrowMax - todayMax;
+            if (Math.abs(diff) >= 5) {
                 alerts.push({
-                    title: 'Queda Brusca de Temperatura Amanhã',
-                    description: `A máxima deve cair cerca de ${Math.abs(Math.round(diffTomorrow))}°C amanhã.`,
-                    care: 'Separe agasalhos com antecedência e evite choque térmico ao sair cedo ou à noite.',
-                    type: 'info',
-                    icon: 'trending-down'
-                });
-            } else if (diffTomorrow >= 5) {
-                alerts.push({
-                    title: 'Aumento Rápido de Temperatura Amanhã',
-                    description: `A máxima deve subir cerca de ${Math.round(diffTomorrow)}°C amanhã.`,
-                    care: 'Prepare roupas mais frescas, protetor solar e reforce o consumo de água.',
-                    type: 'info',
-                    icon: 'trending-up'
+                    id: 'temp-shift',
+                    title: diff < 0 ? '🥶 Queda Brusca de Temperatura Amanhã' : '🔥 Calor Aumenta Amanhã',
+                    body: diff < 0
+                        ? `A máxima deve cair ${Math.abs(Math.round(diff))}°C amanhã. Separe um agasalho.`
+                        : `A máxima deve subir ${Math.round(diff)}°C amanhã. Reforce a hidratação e o protetor solar.`
                 });
             }
         }
 
-        // 6. Grande Variação Térmica no Mesmo Dia / Frio
-        if (this.userPreferences.careAlerts) {
-            if (todayMax !== undefined && todayMin !== undefined && (todayMax - todayMin) >= 12) {
-                alerts.push({
-                    title: 'Grande Variação Térmica Hoje',
-                    description: `Diferença de ${Math.round(todayMax - todayMin)}°C entre a mínima e a máxima.`,
-                    care: 'Vista-se em camadas (camiseta + casaco leve) para se adaptar facilmente do início da manhã ao meio da tarde.',
-                    type: 'info',
-                    icon: 'thermometer'
-                });
-            }
-
-            if (todayMin !== undefined && todayMin <= 12) {
-                alerts.push({
-                    title: 'Alerta de Frio',
-                    description: `Mínima prevista de ${this.formatTemp(todayMin)}° hoje.`,
-                    care: 'Agasalhe-se bem, proteja extremidades e mantenha-se aquecido à noite.',
-                    type: 'info',
-                    icon: 'thermometer-snowflake'
-                });
-            }
-        }
-
-        // Renderizar cards de alerta
-        alerts.forEach(alert => {
-            const alertElement = document.createElement('div');
-            alertElement.className = `alert ${alert.type === 'high' ? '' : alert.type}`;
-            alertElement.innerHTML = `
-                <i data-lucide="${alert.icon}"></i>
-                <div class="alert-content">
-                    <div class="alert-header">
-                        <div class="alert-title">${alert.title}</div>
-                    </div>
-                    <div class="alert-description">${alert.description}</div>
-                    <div class="alert-care"><strong>Cuidados:</strong> ${alert.care}</div>
-                </div>
-            `;
-            alertsContainer.appendChild(alertElement);
+        alerts.forEach((alert, index) => {
+            setTimeout(() => this.sendThrottledNotification(alert), index * 1200);
         });
-
-        this.renderIcons();
-
-        // Notificação automática do navegador para o alerta mais crítico
-        const criticalAlert = alerts.find(a => a.type === 'high') || alerts[0];
-        if (criticalAlert) {
-            this.notifyCriticalAlert(criticalAlert);
-        }
     }
 
-    notifyCriticalAlert(alert) {
-        if (!this.userPreferences.browserNotifications || !('Notification' in window) || Notification.permission !== 'granted') {
-            return;
-        }
+    async sendThrottledNotification(alert) {
+        if (!this.userPreferences.browserNotifications || !('Notification' in window)) return;
+        if (Notification.permission !== 'granted') return;
 
-        const alertSignature = `${this.currentLocation.city}_${alert.title}_${new Date().toDateString()}`;
-        if (localStorage.getItem('lastNotifiedAlert') === alertSignature) return;
+        const storageKey = `notif_${this.currentLocation.city}_${alert.id}`;
+        const lastSent = Number(localStorage.getItem(storageKey) || 0);
+        const fourHours = 4 * 60 * 60 * 1000;
+        if (Date.now() - lastSent < fourHours) return;
 
-        new Notification(`${alert.title} — ${this.currentLocation.city}`, {
-            body: `${alert.description} ${alert.care}`,
-            icon: 'icons/icon-128x128.png'
-        });
-
-        localStorage.setItem('lastNotifiedAlert', alertSignature);
+        await this.showNativeNotification(alert.title, alert.body, storageKey);
+        localStorage.setItem(storageKey, String(Date.now()));
     }
 
+    // =========================================
+    // UTILITÁRIOS & PREFERÊNCIAS
+    // =========================================
     getWeatherIconName(weatherCode, isDay = 1) {
         const code = Number(weatherCode);
         const day = Number(isDay) === 1;
@@ -957,15 +926,11 @@ class WeatherApp {
         if (!cached) return null;
 
         const { data, timestamp } = JSON.parse(cached);
-        const isExpired = Date.now() - timestamp > 15 * 60 * 1000;
-        return isExpired ? null : data;
+        return (Date.now() - timestamp > 15 * 60 * 1000) ? null : data;
     }
 
     setCachedData(key, data) {
-        localStorage.setItem(`weather_v3_${key}`, JSON.stringify({
-            data,
-            timestamp: Date.now()
-        }));
+        localStorage.setItem(`weather_v3_${key}`, JSON.stringify({ data, timestamp: Date.now() }));
     }
 
     loadPreferences() {
@@ -999,9 +964,7 @@ class WeatherApp {
     toggleUnit(e) {
         this.userPreferences.unit = e.target.checked ? 'fahrenheit' : 'celsius';
         this.savePreferences();
-        if (this.currentWeatherData) {
-            this.updateWeatherDisplay();
-        }
+        if (this.currentWeatherData) this.updateWeatherDisplay();
     }
 
     updateWeatherDisplay() {
@@ -1014,11 +977,6 @@ class WeatherApp {
             this.processDailyData(this.currentWeatherData.daily);
             this.processExtendedForecast(this.currentWeatherData.daily);
             this.updateChart(document.querySelector('.tab.active').dataset.tab);
-            this.updateAlerts(
-                this.currentWeatherData.current,
-                this.currentWeatherData.hourly,
-                this.currentWeatherData.daily
-            );
             this.renderIcons();
         }
     }
